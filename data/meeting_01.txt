@@ -1,0 +1,272 @@
+MEETING TRANSCRIPT
+Q2 Product Roadmap Planning Meeting
+Date: March 15, 2024
+Time: 10:00 AM - 12:30 PM EST
+Location: Conference Room B / Zoom Hybrid
+
+PARTICIPANTS:
+- Sarah Chen — VP of Product (Facilitator)
+- James Okafor — Engineering Lead
+- Priya Nair — Data Science Lead
+- Marcus Webb — UX Design Lead
+- Linda Torres — QA Manager
+- Ryan Patel — DevOps / Infrastructure
+- Aisha Bloom — Business Analyst
+- Tom Nguyen — Customer Success Manager
+- Olivia Grant — Marketing Lead
+- Derek Shaw — CTO
+
+---
+
+[RECORDING STARTS — 10:02 AM]
+
+SARAH CHEN: Good morning everyone, thanks for joining. Let me do a quick headcount — James, Priya, Marcus, Linda, Ryan, Aisha, Tom, Olivia, Derek — great, we're all here. Before we dive in, I want to acknowledge that last quarter's retrospective surfaced some real pain points around cross-team alignment and delivery timelines. Today's goal is to lock in Q2 priorities so we're not scrambling in week six again. I'll be sharing my screen with the roadmap doc. Everyone should have received the pre-read by end of day yesterday — if you haven't reviewed it, that's okay, we'll walk through it together.
+
+DEREK SHAW: Sarah, before you start — I want to flag that the board meeting has been moved to April 3rd, not the 10th. So anything we're planning to present externally needs to be tightened up by end of March.
+
+SARAH CHEN: That's a significant change, Derek. We'll need to adjust our demo milestone. Everyone note that — April 3rd is now the hard deadline for board-facing deliverables.
+
+JAMES OKAFOR: That's going to be tight for the inference pipeline work. We had penciled in April 5th for the first stable internal release.
+
+DEREK SHAW: I know it's aggressive, James. Let's talk about what's minimum viable for the board demo versus what's full release. We don't need feature-complete, we need demonstrable.
+
+JAMES OKAFOR: Understood. I'll sync with Priya after this to figure out what we can scope down.
+
+PRIYA NAIR: Agreed. The core retrieval flow is already running in staging. The main unknowns are latency optimization and the reranking module. If we park reranking for Q3, we can hit a demo-ready state by March 28th.
+
+SARAH CHEN: That's the right call. Reranking goes to Q3 backlog. Priya, can you update the roadmap doc to reflect that by EOD?
+
+PRIYA NAIR: Yes, I'll have it done by 5 PM today.
+
+---
+
+[10:12 AM]
+
+SARAH CHEN: Okay, let's go through the Q2 initiatives one by one. I have five major themes: one — the AI Search Upgrade, two — Customer Dashboard v2, three — Data Pipeline Reliability, four — Mobile App Phase 2, and five — Internal Tooling for CS and Marketing. Let's start with AI Search.
+
+JAMES OKAFOR: So the AI Search Upgrade spans three sub-projects: the embedding model migration, the vector store integration, and the query understanding layer. Embedding migration is about 60% complete. We've moved from the older sentence-transformer model to a fine-tuned version on our domain corpus — Priya's team led that work and the benchmarks look strong.
+
+PRIYA NAIR: We saw a 14% improvement in top-5 recall on our internal eval set. The model is smaller and faster too, so that helps latency budgets.
+
+MARCUS WEBB: Quick question from a UX side — does the improved recall translate to visible differences for users, or is it mostly under the hood?
+
+PRIYA NAIR: Both, actually. Users searching for niche product terms were hitting zero-result pages at a rate of about 8%. With the new embeddings that drops to under 2%. So yes, very visible.
+
+TOM NGUYEN: That's huge for us. We have a cohort of enterprise customers who've complained specifically about zero-result searches. Priya, would it be possible to get a changelog entry I can share with them?
+
+PRIYA NAIR: Absolutely, Tom. Once we ship, I'll write up a plain-language summary for you.
+
+SARAH CHEN: Let's put that as an action item. Tom — coordinate with Priya post-launch on customer comms for AI Search. Moving on, the vector store integration — James?
+
+JAMES OKAFOR: We're switching from our current Elasticsearch-based similarity search to a dedicated vector database. We evaluated Pinecone, Weaviate, and Qdrant. After load testing, Qdrant won — lower latency at p99, better multi-tenant isolation, and it's self-hostable which Ryan's team cares about.
+
+RYAN PATEL: Very much so. Pinecone's pricing at scale would have been a problem. Qdrant on Kubernetes gives us full control.
+
+JAMES OKAFOR: Ryan, what's the ETA on the Qdrant cluster provisioning?
+
+RYAN PATEL: I have it ready in staging. Prod will take another week — I'm working through the persistent volume configuration and backup policies. Targeting March 22nd for prod readiness.
+
+SARAH CHEN: Good. March 22nd for Qdrant prod. Linda, are there test plans in place for the vector store migration?
+
+LINDA TORRES: We have regression suites for the search endpoints. I'm adding vector-specific test cases this week — testing for retrieval accuracy under concurrent load and edge cases like empty queries and very long query strings.
+
+SARAH CHEN: Perfect. Let's make sure we schedule a pre-launch QA sign-off meeting. Linda, can you own scheduling that?
+
+LINDA TORRES: Sure, I'll block time for March 29th pending everyone's availability.
+
+---
+
+[10:35 AM]
+
+SARAH CHEN: Moving to the query understanding layer — this is the piece I want to spend the most time on because it touches product, design, and engineering simultaneously.
+
+JAMES OKAFOR: The query understanding layer is about intent classification and query rewriting. Right now, a user types "invoices from last month" and the search goes out verbatim. What we want is to understand that the user means time-filtered financial documents and rewrite the query accordingly before hitting the vector store.
+
+MARCUS WEBB: From a design perspective, we've been prototyping a "search suggestions" UI that surfaces as the user types. If the backend can return intent classifications quickly enough, we can show the user "Did you mean: invoices filtered by date?" as an autocomplete chip.
+
+SARAH CHEN: I love that direction. What are the latency requirements for that to feel native?
+
+MARCUS WEBB: Under 200 milliseconds end-to-end from keystroke to suggestion appearance. Otherwise it feels laggy and users ignore it.
+
+PRIYA NAIR: The intent classifier we have in prototype runs in about 40 milliseconds. The bottleneck would be network round trips. Ryan, what does the infra look like for low-latency API responses?
+
+RYAN PATEL: We have edge caching set up via Cloudflare, but the classification endpoint would need to bypass cache since it's dynamic. We should look at deploying the classifier as a sidecar to the API gateway to cut network hops.
+
+JAMES OKAFOR: Good idea. We can containerize the classifier and deploy it alongside the gateway. That should keep total latency under 100ms, giving Marcus plenty of headroom.
+
+MARCUS WEBB: Great. I'll design around a 150ms budget to stay conservative.
+
+AISHA BLOOM: I want to jump in here on the business analytics side. Intent classification data is gold — we can use it to understand what users are searching for that we don't currently have answers for. Can we make sure those signals are logged and fed into a dashboard?
+
+PRIYA NAIR: Yes, we planned a Kafka topic for query events. Aisha, let's sync this week on the schema so you get the fields you need.
+
+AISHA BLOOM: Perfect. I'll put a meeting on your calendar.
+
+---
+
+[10:52 AM]
+
+SARAH CHEN: Great discussion on AI Search. Let's move to Customer Dashboard v2. Marcus, take us through the design updates.
+
+MARCUS WEBB: Customer Dashboard v2 has been through two rounds of user testing with eight enterprise customers. The core feedback was: one — too many clicks to get to insights, two — the data export is buried, and three — mobile experience is poor. We've redesigned the information architecture. The new nav reduces primary actions from six clicks to two. Export is now a persistent button in the top-right corner. And we've done a full responsive redesign.
+
+TOM NGUYEN: Marcus, the export improvement alone is going to be a huge win. I've had three customers this quarter file support tickets just because they couldn't find the CSV export.
+
+MARCUS WEBB: Exactly. That shouldn't be a support issue, that's a UX failure on our part. The new design makes it impossible to miss.
+
+OLIVIA GRANT: From a marketing perspective — are there new features in Dashboard v2 that are worth a press release or customer newsletter? Or is this primarily a polish release?
+
+MARCUS WEBB: There is one genuinely new capability — we're adding a custom KPI widget builder. Users can drag and drop metrics, set thresholds, and configure alerts. That's net new functionality.
+
+OLIVIA GRANT: That's definitely newsletter-worthy. I can build a campaign around that. Tom, would you be able to get two or three customer quotes for a case study?
+
+TOM NGUYEN: I have customers in mind. Let me reach out this week and see who's willing to participate.
+
+SARAH CHEN: Olivia — coordinate with Tom on case study by March 18th. Dashboard v2 dev timeline, James?
+
+JAMES OKAFOR: Frontend work is mostly complete. We're at 80% on the KPI widget builder — the drag-and-drop state management had some complexity. Backend changes are minimal, mostly new API endpoints for widget configuration. Linda's team needs about a week of testing. Aiming for April 10th release.
+
+LINDA TORRES: I'll need the staging environment frozen for testing by April 4th.
+
+JAMES OKAFOR: Noted, April 4th feature freeze for Dashboard v2.
+
+---
+
+[11:10 AM]
+
+SARAH CHEN: Data Pipeline Reliability — Ryan, this is yours.
+
+RYAN PATEL: Yes. We had three pipeline failures in Q1. Two were due to upstream schema changes from our third-party data provider that we didn't catch until data was already corrupted downstream. One was a resource exhaustion issue on our Spark cluster. For Q2, I'm proposing three initiatives: schema validation at ingestion, alerting improvements, and Spark autoscaling.
+
+DEREK SHAW: The schema validation point is critical. Our data quality issues in Q1 cost us two customer escalations. This needs to be a top priority.
+
+RYAN PATEL: Agreed. The plan is to use Great Expectations to define schema contracts at each pipeline stage. If a batch violates the contract, it gets quarantined and an alert fires before anything writes to the warehouse.
+
+AISHA BLOOM: How will quarantined batches be handled? Is there a manual review process?
+
+RYAN PATEL: We'll build a simple ops dashboard — think a queue of failed batches with the ability to inspect the diff, approve a corrected batch, or reject and trigger a reprocess. Aisha, you'd probably be one of the users of that dashboard.
+
+AISHA BLOOM: I'd love to be involved in the design of that. Can we loop in Marcus's team for the UI?
+
+MARCUS WEBB: Happy to help, though our bandwidth in Q2 is constrained. Maybe a lightweight interface — nothing fancy.
+
+RYAN PATEL: Totally fine. Functional over pretty for an ops tool.
+
+SARAH CHEN: Good. Ryan, what's the delivery timeline for schema validation?
+
+RYAN PATEL: Four weeks for implementation, one week for testing. So end of April for production rollout.
+
+LINDA TORRES: I'll add pipeline validation testing to my Q2 test plan.
+
+---
+
+[11:28 AM]
+
+SARAH CHEN: Mobile App Phase 2 — James, Marcus, quick status?
+
+MARCUS WEBB: Designs are complete and developer-ready. We're adding offline mode, push notifications, and biometric authentication. I'm confident in the design quality — the challenge is purely engineering bandwidth.
+
+JAMES OKAFOR: Bandwidth is the constraint. Our mobile engineer, Kevin, is currently the single point of failure for mobile development. Phase 2 is a two-person job. We either need to backfill Kevin with a contractor or push Mobile Phase 2 to Q3.
+
+DEREK SHAW: What's the business case for Q2 versus Q3?
+
+TOM NGUYEN: Two of our largest enterprise accounts have specifically asked about offline mode for field teams. If we ship in Q2 we can potentially expand within those accounts. If we push to Q3, there's a renewal risk — their contracts are up in July.
+
+DEREK SHAW: That changes the calculus. Let's explore a contractor. Aisha, can you put together a cost estimate for a 3-month mobile contractor by end of week?
+
+AISHA BLOOM: I'll have numbers by Thursday.
+
+SARAH CHEN: Good. Contractor decision by March 22nd based on Aisha's numbers. If approved, Mobile Phase 2 stays in Q2. If not, it moves to Q3 and Tom manages customer expectations.
+
+TOM NGUYEN: Understood. I'll prepare a contingency message for those accounts just in case.
+
+---
+
+[11:45 AM]
+
+SARAH CHEN: Last item — Internal Tooling. This is the shortest discussion but strategically important. Olivia, Tom — you've both submitted requests for internal tooling improvements.
+
+OLIVIA GRANT: My team is spending about 6 hours a week manually pulling data from three different systems to put together campaign performance reports. We need a unified reporting view. It's not glamorous, but the time savings would be significant.
+
+TOM NGUYEN: Similar situation for CS. Our customer health scoring is manual — someone exports from Salesforce, someone else pulls from the product analytics, and a third person stitches it together in a spreadsheet. It's error-prone and slow.
+
+AISHA BLOOM: These are both data integration problems. We could solve them with a shared internal BI layer. I've been prototyping something with Metabase connected to our data warehouse. If I get engineering support for two weeks to set up the right data models, I think we can eliminate most of this manual work.
+
+JAMES OKAFOR: Two weeks of engineering time for data modeling — I can carve that out in April if it's scoped tightly. Aisha, can you write up a requirements doc so we know exactly what tables and views we need?
+
+AISHA BLOOM: I'll have it done by March 20th.
+
+OLIVIA GRANT: This would be a huge quality-of-life improvement for my team. Thank you, Aisha.
+
+TOM NGUYEN: Same. Looking forward to it.
+
+---
+
+[12:05 PM]
+
+SARAH CHEN: Alright, let's move to risks and blockers. I want to give everyone a chance to surface anything that might derail Q2.
+
+JAMES OKAFOR: My biggest risk is engineering bandwidth. We have seven major workstreams and a team of nine, including two people who are at 50% capacity due to ongoing support rotations. If we get any unplanned incidents, something will slip.
+
+SARAH CHEN: What's the mitigation?
+
+JAMES OKAFOR: I want to formalize a rule: during sprint cycles, no engineer can be pulled for ad-hoc support without going through me first. I'll triage and protect capacity.
+
+DEREK SHAW: That's a reasonable policy. Let's make it official. Sarah, can you communicate that to team leads?
+
+SARAH CHEN: I'll send a note to all team leads by end of today.
+
+PRIYA NAIR: My risk is model performance in production. Our evals look good in the lab, but production traffic distribution is always surprising. I want to set up a shadow mode — run the new retrieval system in parallel with the old one for a week before cutover, comparing results without user impact.
+
+JAMES OKAFOR: That's smart. Double the infra cost for a week but much safer.
+
+RYAN PATEL: I can provision shadow infrastructure. We'll need to capture about 5% of prod traffic. I'll set it up on the staging cluster with prod data sync.
+
+LINDA TORRES: From a QA risk standpoint — I'm concerned about test coverage for the AI components. Traditional functional testing doesn't apply cleanly. I'd like to introduce eval-based testing — using a golden dataset of query-answer pairs to measure quality regressions.
+
+PRIYA NAIR: Yes, please. I'll share our eval dataset with Linda's team. We can build automated regression tests around it.
+
+LINDA TORRES: That would be ideal. Can we schedule a knowledge transfer session?
+
+PRIYA NAIR: Absolutely. Let's plan for next Tuesday.
+
+---
+
+[12:20 PM]
+
+SARAH CHEN: Great discussion everyone. Let me summarize the key decisions and action items before we close.
+
+KEY DECISIONS:
+1. Reranking module moved to Q3 backlog.
+2. Board demo deadline: April 3rd. Demo scope: retrieval flow only.
+3. Qdrant selected as vector database. Prod ready by March 22nd.
+4. Mobile Phase 2 stays in Q2 pending contractor approval by March 22nd.
+5. Internal BI layer project approved for April engineering support.
+6. No engineer pulled for ad-hoc support without James Okafor's sign-off.
+
+ACTION ITEMS:
+- Priya Nair: Update roadmap doc to remove reranking — by EOD March 15.
+- Linda Torres: Schedule pre-launch QA sign-off meeting for March 29th.
+- Tom Nguyen + Priya Nair: Customer comms for AI Search post-launch.
+- Olivia Grant + Tom Nguyen: Case study coordination by March 18th.
+- Aisha Bloom: Mobile contractor cost estimate by March 21st.
+- Aisha Bloom: BI layer requirements doc by March 20th.
+- Aisha Bloom + Priya Nair: Sync on Kafka schema for query events this week.
+- Ryan Patel: Shadow infrastructure for model rollout.
+- Priya Nair + Linda Torres: Eval dataset knowledge transfer — next Tuesday.
+- Sarah Chen: Communicate support triage policy to team leads today.
+- James Okafor + Priya Nair: Sync on board demo scope reduction.
+
+SARAH CHEN: Any final questions or concerns?
+
+DEREK SHAW: Just want to say — this is the most aligned I've felt going into a quarter in a long time. Good work on the pre-read and facilitation, Sarah.
+
+SARAH CHEN: Thank you, Derek. Everyone, the updated roadmap doc will be shared by end of day. Please review and flag any concerns to me by March 17th. Have a great rest of your week.
+
+[RECORDING ENDS — 12:28 PM]
+
+---
+END OF TRANSCRIPT
+Total meeting duration: 2 hours 26 minutes
+Transcribed by: Otter.ai
+Reviewed by: Aisha Bloom
